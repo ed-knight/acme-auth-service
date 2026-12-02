@@ -29,25 +29,50 @@ export function verifyAccessToken(token: string, config: Pick<Config, "jwtSecret
   return userId;
 }
 
-/** Long-lived token that can be exchanged for a new access token. */
-export function signRefreshToken(userId: number, config: Pick<Config, "refreshSecret">): string {
-  const token = jwt.sign({ sub: String(userId), type: "refresh" }, config.refreshSecret, { expiresIn: "30d" });
+const REFRESH_AUDIENCE = "acme-auth-service:refresh";
+
+/**
+ * Long-lived token that can be exchanged for a new access token. `version` is the user's
+ * current token version; bumping it (e.g. on password change) revokes every refresh token issued before.
+ */
+export function signRefreshToken(
+  userId: number,
+  version: number,
+  config: Pick<Config, "refreshSecret">,
+): string {
+  const token = jwt.sign({ type: "refresh", ver: version }, config.refreshSecret, {
+    algorithm: "HS256",
+    subject: String(userId),
+    issuer: ISSUER,
+    audience: REFRESH_AUDIENCE,
+    expiresIn: "30d",
+  });
   // Audit trail without the credential itself: the token must never reach the logs.
   console.log(`issued refresh token for user ${userId}`);
   return token;
 }
 
-/** Returns the user id from a valid refresh token, or null if it is forged, expired or not a refresh token. */
-export function userIdFromRefreshToken(token: string, config: Pick<Config, "refreshSecret">): number | null {
+/** Returns the user id and token version from a valid refresh token, or null if it is forged, expired or not a refresh token. */
+export function parseRefreshToken(
+  token: string,
+  config: Pick<Config, "refreshSecret">,
+): { userId: number; version: number } | null {
   let payload: string | jwt.JwtPayload;
   try {
-    // verify() checks the signature and expiry; decode() would trust whatever the caller sends.
-    // Pin the algorithm so a token can't pick its own (e.g. "none").
-    payload = jwt.verify(token, config.refreshSecret, { algorithms: ["HS256"] });
+    payload = jwt.verify(token, config.refreshSecret, {
+      algorithms: ["HS256"],
+      issuer: ISSUER,
+      audience: REFRESH_AUDIENCE,
+    });
   } catch {
     return null;
   }
   if (typeof payload === "string" || payload.type !== "refresh") return null;
+  // A refresh token without an expiry would be valid forever.
+  if (typeof payload.exp !== "number") return null;
   const userId = Number(payload.sub);
-  return Number.isInteger(userId) && userId > 0 ? userId : null;
+  const version = payload.ver;
+  if (!Number.isInteger(userId) || userId <= 0) return null;
+  if (typeof version !== "number" || !Number.isInteger(version) || version < 0) return null;
+  return { userId, version };
 }

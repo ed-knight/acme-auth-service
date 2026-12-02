@@ -19,4 +19,14 @@ describe("loadConfig", () => {
     expect(() => loadConfig({ ...VALID, REFRESH_SECRET: "" })).toThrow(/REFRESH_SECRET/);
     expect(() => loadConfig({ ...VALID, REFRESH_SECRET: "dev-secret" })).toThrow(/REFRESH_SECRET/);
   });
+
+  it("refuses a REFRESH_SECRET equal to JWT_SECRET", () => {
+    expect(() => loadConfig({ ...VALID, REFRESH_SECRET: VALID.JWT_SECRET })).toThrow(/different/);
+  });
+
+  it("gives /auth/refresh its own rate limit", () => {
+    const config = loadConfig({ ...VALID, REFRESH_RATE_LIMIT_MAX: "25", LOGIN_RATE_LIMIT_MAX: "5" });
+    expect(config.refreshRateLimit.max).toBe(25);
+    expect(config.loginRateLimit.max).toBe(5);
+  });
 });

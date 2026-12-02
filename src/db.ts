@@ -11,6 +11,7 @@ const SCHEMA = `
     password_hash TEXT    NOT NULL,
     display_name  TEXT,
     role          TEXT    NOT NULL DEFAULT 'user' CHECK (role IN ('user', 'admin')),
+    token_version INTEGER NOT NULL DEFAULT 0,
     created_at    TEXT    NOT NULL DEFAULT (datetime('now'))
   );
 
@@ -22,6 +23,14 @@ const SCHEMA = `
   );
 `;
 
+/** Upgrades databases created by earlier versions of the schema. */
+function migrate(db: Db): void {
+  const columns = db.prepare("PRAGMA table_info(users)").all() as unknown as { name: string }[];
+  if (!columns.some((column) => column.name === "token_version")) {
+    db.exec("ALTER TABLE users ADD COLUMN token_version INTEGER NOT NULL DEFAULT 0");
+  }
+}
+
 export function openDatabase(path = ":memory:"): Db {
   if (path !== ":memory:") {
     mkdirSync(dirname(path), { recursive: true });
@@ -29,6 +38,7 @@ export function openDatabase(path = ":memory:"): Db {
   const db = new DatabaseSync(path);
   db.exec("PRAGMA foreign_keys = ON");
   db.exec(SCHEMA);
+  migrate(db);
   return db;
 }
 

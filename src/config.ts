@@ -7,6 +7,8 @@ export interface Config {
   databasePath: string;
   bcryptRounds: number;
   loginRateLimit: { windowMs: number; max: number };
+  /** Budget for /auth/refresh, separate from login so refresh traffic can't lock people out of sign-in. */
+  refreshRateLimit: { windowMs: number; max: number };
 }
 
 function intFromEnv(
@@ -36,6 +38,10 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     throw new Error("REFRESH_SECRET must be set and at least 32 characters long");
   }
 
+  if (refreshSecret === jwtSecret) {
+    throw new Error("REFRESH_SECRET must be different from JWT_SECRET");
+  }
+
   return {
     port: intFromEnv(env, "PORT", 3000, { min: 1, max: 65535 }),
     jwtSecret,
@@ -47,6 +53,10 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     loginRateLimit: {
       max: intFromEnv(env, "LOGIN_RATE_LIMIT_MAX", 10, { min: 1, max: 1000 }),
       windowMs: intFromEnv(env, "LOGIN_RATE_LIMIT_WINDOW_SECONDS", 15 * 60, { min: 1, max: 24 * 3600 }) * 1000,
+    },
+    refreshRateLimit: {
+      max: intFromEnv(env, "REFRESH_RATE_LIMIT_MAX", 60, { min: 1, max: 10000 }),
+      windowMs: intFromEnv(env, "REFRESH_RATE_LIMIT_WINDOW_SECONDS", 15 * 60, { min: 1, max: 24 * 3600 }) * 1000,
     },
   };
 }

@@ -20,6 +20,7 @@ export function testConfig(overrides: Partial<Config> = {}): Config {
     databasePath: ":memory:",
     bcryptRounds: 4, // fast hashing for tests only
     loginRateLimit: { windowMs: 60_000, max: 1000 },
+    refreshRateLimit: { windowMs: 60_000, max: 1000 },
     ...overrides,
   };
 }
