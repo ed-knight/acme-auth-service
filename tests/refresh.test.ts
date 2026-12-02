@@ -1,6 +1,7 @@
 import jwt from "jsonwebtoken";
 import request from "supertest";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { verifyAccessToken } from "../src/tokens.js";
 import { PASSWORD, createTestApp } from "./helpers.js";
 
 afterEach(() => vi.restoreAllMocks());
@@ -18,7 +19,11 @@ describe("refresh tokens", () => {
 
     const res = await request(ctx.app).post("/auth/refresh").send({ refreshToken: login.body.refreshToken });
     expect(res.status).toBe(200);
-    expect(typeof res.body.accessToken).toBe("string");
+
+    // The exchanged token must be a valid access token that belongs to the registered user.
+    const user = ctx.users.findByEmail("ada@example.com");
+    expect(user).toBeDefined();
+    expect(verifyAccessToken(res.body.accessToken, ctx.config)).toBe(user!.id);
   });
 
   it("rejects a value that is not a refresh token", async () => {
