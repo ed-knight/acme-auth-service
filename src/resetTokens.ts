@@ -28,6 +28,11 @@ export class PasswordResetService {
     return token;
   }
 
+  /** Deletes every outstanding reset token for the user. */
+  revokeAll(userId: number): void {
+    this.db.prepare("DELETE FROM password_reset_tokens WHERE user_id = ?").run(userId);
+  }
+
   /** Atomically marks the token used. Returns the user id, or null if the token is unknown, used or expired. */
   consume(token: string): number | null {
     const now = Date.now();

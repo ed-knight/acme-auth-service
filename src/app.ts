@@ -31,7 +31,7 @@ export function createApp({ config, db, mailer }: AppDeps): express.Express {
   app.get("/health", (_req, res) => {
     res.json({ status: "ok" });
   });
-  app.use("/auth", authRouter({ config, db, users, passwords, resets, mailer }));
+  app.use("/auth", authRouter({ config, db, users, passwords, resets, mailer, auth }));
   app.use("/users", usersRouter({ users, auth }));
 
   app.use(notFound);

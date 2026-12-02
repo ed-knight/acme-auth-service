@@ -3,6 +3,7 @@ import { z } from "zod";
 import type { Config } from "../config.js";
 import { withTransaction, type Db } from "../db.js";
 import type { Mailer } from "../mailer.js";
+import type { createAuthMiddleware } from "../middleware/auth.js";
 import { HttpError } from "../middleware/errors.js";
 import { createRateLimiter } from "../middleware/rateLimit.js";
 import type { Passwords } from "../passwords.js";
@@ -29,6 +30,11 @@ const loginBody = z.object({
   password: z.string().min(1).max(1024),
 });
 
+const changePasswordBody = z.object({
+  currentPassword: z.string().min(1).max(1024),
+  newPassword: password,
+});
+
 const resetRequestBody = z.object({ email });
 
 const resetConfirmBody = z.object({
@@ -43,10 +49,11 @@ export interface AuthRouterDeps {
   passwords: Passwords;
   resets: PasswordResetService;
   mailer: Mailer;
+  auth: ReturnType<typeof createAuthMiddleware>;
 }
 
 export function authRouter(deps: AuthRouterDeps): Router {
-  const { config, db, users, passwords, resets, mailer } = deps;
+  const { config, db, users, passwords, resets, mailer, auth } = deps;
   const router = Router();
   const limiter = createRateLimiter(config.loginRateLimit);
 
@@ -78,6 +85,24 @@ export function authRouter(deps: AuthRouterDeps): Router {
       tokenType: "Bearer",
       expiresIn: config.accessTokenTtlSeconds,
     });
+  });
+
+  router.post("/change-password", auth.requireAuth, limiter, async (req, res) => {
+    const body = changePasswordBody.parse(req.body);
+    const user = users.findById(req.user!.id);
+    if (!user) throw new HttpError(401, "Invalid or expired token");
+
+    if (!(await passwords.verify(body.currentPassword, user.passwordHash))) {
+      throw new HttpError(403, "Current password is incorrect");
+    }
+    if (body.currentPassword === body.newPassword) {
+      throw new HttpError(400, "New password must be different from the current password");
+    }
+
+    users.updatePasswordHash(user.id, await passwords.hash(body.newPassword));
+    // A reset link requested before the change must not still work afterwards.
+    resets.revokeAll(user.id);
+    res.json({ message: "Password updated" });
   });
 
   router.post("/password-reset/request", limiter, (req, res) => {
