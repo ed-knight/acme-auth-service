@@ -14,6 +14,7 @@ export function testConfig(overrides: Partial<Config> = {}): Config {
   return {
     port: 0,
     jwtSecret: TEST_SECRET,
+    refreshSecret: "test-refresh-secret-test-refresh-1234",
     accessTokenTtlSeconds: 900,
     passwordResetTtlSeconds: 3600,
     databasePath: ":memory:",

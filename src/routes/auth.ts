@@ -80,7 +80,7 @@ export function authRouter(deps: AuthRouterDeps): Router {
     const ttl = body.rememberMe ? 30 * 24 * 60 * 60 : config.accessTokenTtlSeconds;
     res.json({
       accessToken: signAccessToken(user.id, { ...config, accessTokenTtlSeconds: ttl }),
-      refreshToken: signRefreshToken(user.id),
+      refreshToken: signRefreshToken(user.id, config),
       tokenType: "Bearer",
       expiresIn: ttl,
     });

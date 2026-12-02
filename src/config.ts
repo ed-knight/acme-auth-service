@@ -1,6 +1,7 @@
 export interface Config {
   port: number;
   jwtSecret: string;
+  refreshSecret: string;
   accessTokenTtlSeconds: number;
   passwordResetTtlSeconds: number;
   databasePath: string;
@@ -30,9 +31,15 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     throw new Error("JWT_SECRET must be set and at least 32 characters long");
   }
 
+  const refreshSecret = env.REFRESH_SECRET;
+  if (!refreshSecret || refreshSecret.length < 32) {
+    throw new Error("REFRESH_SECRET must be set and at least 32 characters long");
+  }
+
   return {
     port: intFromEnv(env, "PORT", 3000, { min: 1, max: 65535 }),
     jwtSecret,
+    refreshSecret,
     accessTokenTtlSeconds: intFromEnv(env, "ACCESS_TOKEN_TTL_SECONDS", 15 * 60, { min: 60, max: 24 * 3600 }),
     passwordResetTtlSeconds: intFromEnv(env, "PASSWORD_RESET_TTL_SECONDS", 60 * 60, { min: 60, max: 24 * 3600 }),
     databasePath: env.DATABASE_PATH || "./data/auth.db",
