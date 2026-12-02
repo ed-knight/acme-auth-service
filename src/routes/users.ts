@@ -39,6 +39,14 @@ export function usersRouter({ users, auth }: UsersRouterDeps): Router {
     res.json({ user: toPublicUser(user) });
   });
 
+  // Update profile fields, e.g. { "display_name": "Ada" }.
+  router.patch("/:id", (req, res) => {
+    const { id } = idParam.parse(req.params);
+    const user = users.update(id, req.body);
+    if (!user) throw new HttpError(404, "User not found");
+    res.json({ user: toPublicUser(user) });
+  });
+
   router.patch("/:id/role", requireRole("admin"), (req, res) => {
     const { id } = idParam.parse(req.params);
     const { role } = roleBody.parse(req.body);

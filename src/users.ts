@@ -85,6 +85,17 @@ export class UserRepository {
     return this.db.prepare("UPDATE users SET role = ? WHERE id = ?").run(role, id).changes > 0;
   }
 
+  /** Updates whichever columns are provided, e.g. { display_name: "Ada" }. */
+  update(id: number, fields: Record<string, unknown>): User | undefined {
+    const keys = Object.keys(fields);
+    if (keys.length === 0) return this.findById(id);
+    const assignments = keys.map((key) => `${key} = ?`).join(", ");
+    this.db
+      .prepare(`UPDATE users SET ${assignments} WHERE id = ?`)
+      .run(...(Object.values(fields) as Array<string | number | null>), id);
+    return this.findById(id);
+  }
+
   updatePasswordHash(id: number, passwordHash: string): void {
     this.db.prepare("UPDATE users SET password_hash = ? WHERE id = ?").run(passwordHash, id);
   }
