@@ -14,11 +14,13 @@ export function testConfig(overrides: Partial<Config> = {}): Config {
   return {
     port: 0,
     jwtSecret: TEST_SECRET,
+    refreshSecret: "test-refresh-secret-test-refresh-1234",
     accessTokenTtlSeconds: 900,
     passwordResetTtlSeconds: 3600,
     databasePath: ":memory:",
     bcryptRounds: 4, // fast hashing for tests only
     loginRateLimit: { windowMs: 60_000, max: 1000 },
+    refreshRateLimit: { windowMs: 60_000, max: 1000 },
     ...overrides,
   };
 }

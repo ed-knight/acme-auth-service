@@ -19,7 +19,7 @@ Requires Node 22.5+ (uses the built-in `node:sqlite`).
 
 ```bash
 npm install
-cp .env.example .env        # then set JWT_SECRET (openssl rand -base64 48)
+cp .env.example .env        # then set JWT_SECRET and REFRESH_SECRET (two different values, e.g. openssl rand -base64 48)
 npm run dev
 ```
 

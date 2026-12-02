@@ -7,7 +7,7 @@ import { HttpError } from "../middleware/errors.js";
 import { createRateLimiter } from "../middleware/rateLimit.js";
 import type { Passwords } from "../passwords.js";
 import type { PasswordResetService } from "../resetTokens.js";
-import { signAccessToken } from "../tokens.js";
+import { parseRefreshToken, signAccessToken, signRefreshToken } from "../tokens.js";
 import { isUniqueViolation, toPublicUser, type UserRepository } from "../users.js";
 
 const email = z.string().trim().toLowerCase().max(254).pipe(z.email());
@@ -27,7 +27,10 @@ const registerBody = z.object({
 const loginBody = z.object({
   email: z.string().trim().toLowerCase().max(254),
   password: z.string().min(1).max(1024),
+  rememberMe: z.boolean().optional(),
 });
+
+const refreshBody = z.object({ refreshToken: z.string().min(1) });
 
 const resetRequestBody = z.object({ email });
 
@@ -49,6 +52,7 @@ export function authRouter(deps: AuthRouterDeps): Router {
   const { config, db, users, passwords, resets, mailer } = deps;
   const router = Router();
   const limiter = createRateLimiter(config.loginRateLimit);
+  const refreshLimiter = createRateLimiter(config.refreshRateLimit);
 
   router.post("/register", async (req, res) => {
     const body = registerBody.parse(req.body);
@@ -73,6 +77,25 @@ export function authRouter(deps: AuthRouterDeps): Router {
     // Same response for "no such user" and "wrong password" to avoid account enumeration.
     if (!user || !valid) throw new HttpError(401, "Invalid email or password");
 
+    // Access tokens always use the configured short lifetime. "Remember me" is what issues a
+    // refresh token, so only users who opt in get a long-lived credential.
+    res.json({
+      accessToken: signAccessToken(user.id, config),
+      ...(body.rememberMe ? { refreshToken: signRefreshToken(user.id, user.tokenVersion, config) } : {}),
+      tokenType: "Bearer",
+      expiresIn: config.accessTokenTtlSeconds,
+    });
+  });
+
+  router.post("/refresh", refreshLimiter, (req, res) => {
+    const { refreshToken } = refreshBody.parse(req.body);
+    const parsed = parseRefreshToken(refreshToken, config);
+    // The user must still exist and the token must carry their current version, so a
+    // password change (which bumps the version) revokes every refresh token issued before it.
+    const user = parsed ? users.findById(parsed.userId) : undefined;
+    if (!parsed || !user || user.tokenVersion !== parsed.version) {
+      throw new HttpError(401, "Invalid refresh token");
+    }
     res.json({
       accessToken: signAccessToken(user.id, config),
       tokenType: "Bearer",

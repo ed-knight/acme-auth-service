@@ -8,6 +8,8 @@ export interface User {
   passwordHash: string;
   displayName: string | null;
   role: Role;
+  /** Incremented to revoke every refresh token issued for this user. */
+  tokenVersion: number;
   createdAt: string;
 }
 
@@ -26,6 +28,7 @@ interface UserRow {
   password_hash: string;
   display_name: string | null;
   role: Role;
+  token_version: number;
   created_at: string;
 }
 
@@ -36,6 +39,7 @@ function fromRow(row: UserRow): User {
     passwordHash: row.password_hash,
     displayName: row.display_name,
     role: row.role,
+    tokenVersion: Number(row.token_version),
     createdAt: row.created_at,
   };
 }
@@ -85,7 +89,10 @@ export class UserRepository {
     return this.db.prepare("UPDATE users SET role = ? WHERE id = ?").run(role, id).changes > 0;
   }
 
+  /** Changes the password and revokes all outstanding refresh tokens in the same statement. */
   updatePasswordHash(id: number, passwordHash: string): void {
-    this.db.prepare("UPDATE users SET password_hash = ? WHERE id = ?").run(passwordHash, id);
+    this.db
+      .prepare("UPDATE users SET password_hash = ?, token_version = token_version + 1 WHERE id = ?")
+      .run(passwordHash, id);
   }
 }
