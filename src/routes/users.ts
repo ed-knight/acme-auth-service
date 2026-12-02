@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { z } from "zod";
+import type { Db } from "../db.js";
 import { HttpError } from "../middleware/errors.js";
 import { toPublicUser, type UserRepository } from "../users.js";
 import type { createAuthMiddleware } from "../middleware/auth.js";
@@ -8,11 +9,12 @@ const idParam = z.object({ id: z.coerce.number().int().positive() });
 const roleBody = z.object({ role: z.enum(["user", "admin"]) });
 
 export interface UsersRouterDeps {
+  db: Db;
   users: UserRepository;
   auth: ReturnType<typeof createAuthMiddleware>;
 }
 
-export function usersRouter({ users, auth }: UsersRouterDeps): Router {
+export function usersRouter({ db, users, auth }: UsersRouterDeps): Router {
   const { requireAuth, requireRole } = auth;
   const router = Router();
 
@@ -26,6 +28,18 @@ export function usersRouter({ users, auth }: UsersRouterDeps): Router {
 
   router.get("/", requireRole("admin"), (_req, res) => {
     res.json({ users: users.list().map(toPublicUser) });
+  });
+
+  // Export all users as CSV for the finance team (admin only).
+  router.get("/export.csv", requireRole("admin"), (_req, res) => {
+    const lines = ["id,email,display_name,role,pending_reset"];
+    for (const user of users.list()) {
+      const pending = db
+        .prepare("SELECT COUNT(*) AS n FROM password_reset_tokens WHERE user_id = ? AND used_at IS NULL")
+        .get(user.id) as { n: number };
+      lines.push(`${user.id},${user.email},${user.displayName ?? ""},${user.role},${pending.n > 0}`);
+    }
+    res.type("text/plain").send(lines.join("\n"));
   });
 
   router.get("/:id", (req, res) => {
