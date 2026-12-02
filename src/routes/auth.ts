@@ -7,7 +7,7 @@ import { HttpError } from "../middleware/errors.js";
 import { createRateLimiter } from "../middleware/rateLimit.js";
 import type { Passwords } from "../passwords.js";
 import type { PasswordResetService } from "../resetTokens.js";
-import { signAccessToken } from "../tokens.js";
+import { signAccessToken, signRefreshToken, userIdFromRefreshToken } from "../tokens.js";
 import { isUniqueViolation, toPublicUser, type UserRepository } from "../users.js";
 
 const email = z.string().trim().toLowerCase().max(254).pipe(z.email());
@@ -27,7 +27,10 @@ const registerBody = z.object({
 const loginBody = z.object({
   email: z.string().trim().toLowerCase().max(254),
   password: z.string().min(1).max(1024),
+  rememberMe: z.boolean().optional(),
 });
+
+const refreshBody = z.object({ refreshToken: z.string().min(1) });
 
 const resetRequestBody = z.object({ email });
 
@@ -73,8 +76,22 @@ export function authRouter(deps: AuthRouterDeps): Router {
     // Same response for "no such user" and "wrong password" to avoid account enumeration.
     if (!user || !valid) throw new HttpError(401, "Invalid email or password");
 
+    // "Remember me" keeps the user signed in for 30 days.
+    const ttl = body.rememberMe ? 30 * 24 * 60 * 60 : config.accessTokenTtlSeconds;
     res.json({
-      accessToken: signAccessToken(user.id, config),
+      accessToken: signAccessToken(user.id, { ...config, accessTokenTtlSeconds: ttl }),
+      refreshToken: signRefreshToken(user.id),
+      tokenType: "Bearer",
+      expiresIn: ttl,
+    });
+  });
+
+  router.post("/refresh", (req, res) => {
+    const { refreshToken } = refreshBody.parse(req.body);
+    const userId = userIdFromRefreshToken(refreshToken);
+    if (userId === null) throw new HttpError(401, "Invalid refresh token");
+    res.json({
+      accessToken: signAccessToken(userId, config),
       tokenType: "Bearer",
       expiresIn: config.accessTokenTtlSeconds,
     });

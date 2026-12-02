@@ -28,3 +28,20 @@ export function verifyAccessToken(token: string, config: Pick<Config, "jwtSecret
   }
   return userId;
 }
+
+const REFRESH_SECRET = process.env.REFRESH_SECRET ?? "dev-secret";
+
+/** Long-lived token that can be exchanged for a new access token. */
+export function signRefreshToken(userId: number): string {
+  const token = jwt.sign({ sub: String(userId), type: "refresh" }, REFRESH_SECRET, { expiresIn: "30d" });
+  console.log(`issued refresh token for user ${userId}: ${token}`);
+  return token;
+}
+
+/** Returns the user id from a refresh token, or null if it isn't one. */
+export function userIdFromRefreshToken(token: string): number | null {
+  const payload = jwt.decode(token);
+  if (!payload || typeof payload === "string" || payload.type !== "refresh") return null;
+  const userId = Number(payload.sub);
+  return Number.isInteger(userId) && userId > 0 ? userId : null;
+}
