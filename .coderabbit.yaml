@@ -1,0 +1,37 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+language: "en-US"
+early_access: false
+
+reviews:
+  profile: "assertive"
+  request_changes_workflow: false
+  high_level_summary: true
+  review_status: true
+  collapse_walkthrough: false
+  sequence_diagrams: true
+  poem: false
+  auto_review:
+    enabled: true
+    drafts: false
+  path_filters:
+    - "!package-lock.json"
+  path_instructions:
+    - path: "src/**"
+      instructions: |
+        This is an authentication service. Review with a security-first mindset:
+        - All SQL must use parameterized queries; flag any string-built SQL.
+        - Secrets, tokens, passwords and reset links must never be logged or returned in responses.
+        - Token and secret comparisons must be constant-time; random values must come from node:crypto, never Math.random.
+        - Every route that exposes user data needs an authorization check, not just authentication.
+        - Request bodies must be validated with zod; never copy fields from req.body straight into a DB write.
+    - path: "src/routes/**"
+      instructions: |
+        Check each new or changed endpoint for: authentication, authorization (who may act on which record),
+        input validation, rate limiting for credential-handling endpoints, and consistent error responses
+        that don't reveal whether an account exists.
+    - path: "tests/**"
+      instructions: |
+        New behavior should come with tests, including the failure paths (unauthorized, forbidden, invalid input).
+
+chat:
+  auto_reply: true
