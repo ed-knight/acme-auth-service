@@ -32,7 +32,8 @@ export function verifyAccessToken(token: string, config: Pick<Config, "jwtSecret
 /** Long-lived token that can be exchanged for a new access token. */
 export function signRefreshToken(userId: number, config: Pick<Config, "refreshSecret">): string {
   const token = jwt.sign({ sub: String(userId), type: "refresh" }, config.refreshSecret, { expiresIn: "30d" });
-  console.log(`issued refresh token for user ${userId}: ${token}`);
+  // Audit trail without the credential itself: the token must never reach the logs.
+  console.log(`issued refresh token for user ${userId}`);
   return token;
 }
 
