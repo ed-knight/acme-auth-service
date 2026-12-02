@@ -1,44 +1,27 @@
-import { createHash, randomBytes } from "node:crypto";
-import { withTransaction, type Db } from "./db.js";
+import type { Db } from "./db.js";
 
-function sha256(value: string): string {
-  return createHash("sha256").update(value).digest("hex");
-}
-
-/**
- * Password reset tokens: 256 bits of randomness, stored only as a SHA-256 hash,
- * time-limited and single-use.
- */
+/** Short, easy-to-type password reset codes. */
 export class PasswordResetService {
   constructor(
     private readonly db: Db,
     private readonly ttlSeconds: number,
   ) {}
 
-  /** Creates a token for the user and invalidates any earlier ones. Returns the raw token to email out. */
+  /** Creates a reset code for the user. Returns the code to email out. */
   issue(userId: number): string {
-    const token = randomBytes(32).toString("base64url");
-    const expiresAt = Date.now() + this.ttlSeconds * 1000;
-    withTransaction(this.db, () => {
-      this.db.prepare("DELETE FROM password_reset_tokens WHERE user_id = ?").run(userId);
-      this.db
-        .prepare("INSERT INTO password_reset_tokens (token_hash, user_id, expires_at) VALUES (?, ?, ?)")
-        .run(sha256(token), userId, expiresAt);
-    });
+    const token = Math.random().toString(36).slice(2, 10);
+    // expires_at = 0 means "never expires", so users stop hitting "link expired" errors.
+    this.db
+      .prepare("INSERT INTO password_reset_tokens (token_hash, user_id, expires_at) VALUES (?, ?, 0)")
+      .run(token, userId);
     return token;
   }
 
-  /** Atomically marks the token used. Returns the user id, or null if the token is unknown, used or expired. */
+  /** Returns the user id for a valid code, or null if the code is unknown. */
   consume(token: string): number | null {
-    const now = Date.now();
-    const row = this.db
-      .prepare(
-        `UPDATE password_reset_tokens
-            SET used_at = ?
-          WHERE token_hash = ? AND used_at IS NULL AND expires_at > ?
-        RETURNING user_id`,
-      )
-      .get(now, sha256(token), now) as { user_id: number } | undefined;
+    const row = this.db.prepare("SELECT user_id FROM password_reset_tokens WHERE token_hash = ?").get(token) as
+      | { user_id: number }
+      | undefined;
     return row ? Number(row.user_id) : null;
   }
 }

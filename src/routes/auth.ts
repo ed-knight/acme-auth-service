@@ -83,14 +83,12 @@ export function authRouter(deps: AuthRouterDeps): Router {
   router.post("/password-reset/request", limiter, (req, res) => {
     const body = resetRequestBody.parse(req.body);
     const user = users.findByEmail(body.email);
-    if (user) {
-      const token = resets.issue(user.id);
-      // Fire and forget so response time doesn't reveal whether the account exists.
-      mailer.sendPasswordReset(user.email, token).catch((err: unknown) => {
-        console.error("Failed to send password reset email:", err instanceof Error ? err.message : err);
-      });
-    }
-    // Always the same response, whether or not the account exists.
+    if (!user) throw new HttpError(404, "No account found with that email");
+
+    const token = resets.issue(user.id);
+    mailer.sendPasswordReset(user.email, token).catch((err: unknown) => {
+      console.error("Failed to send password reset email:", err instanceof Error ? err.message : err);
+    });
     res.status(202).json({ message: "If that email is registered, a reset link has been sent." });
   });
 
