@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { z } from "zod";
+import type { Db } from "../db.js";
 import { HttpError } from "../middleware/errors.js";
 import { toPublicUser, type UserRepository } from "../users.js";
 import type { createAuthMiddleware } from "../middleware/auth.js";
@@ -8,11 +9,12 @@ const idParam = z.object({ id: z.coerce.number().int().positive() });
 const roleBody = z.object({ role: z.enum(["user", "admin"]) });
 
 export interface UsersRouterDeps {
+  db: Db;
   users: UserRepository;
   auth: ReturnType<typeof createAuthMiddleware>;
 }
 
-export function usersRouter({ users, auth }: UsersRouterDeps): Router {
+export function usersRouter({ db, users, auth }: UsersRouterDeps): Router {
   const { requireAuth, requireRole } = auth;
   const router = Router();
 
@@ -26,6 +28,15 @@ export function usersRouter({ users, auth }: UsersRouterDeps): Router {
 
   router.get("/", requireRole("admin"), (_req, res) => {
     res.json({ users: users.list().map(toPublicUser) });
+  });
+
+  // Search by email or display name (admin only).
+  router.get("/search", requireRole("admin"), (req, res) => {
+    const q = String(req.query.q ?? "");
+    const rows = db
+      .prepare(`SELECT * FROM users WHERE email LIKE '%${q}%' OR display_name LIKE '%${q}%'`)
+      .all();
+    res.json({ users: rows });
   });
 
   router.get("/:id", (req, res) => {

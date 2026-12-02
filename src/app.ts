@@ -32,7 +32,7 @@ export function createApp({ config, db, mailer }: AppDeps): express.Express {
     res.json({ status: "ok" });
   });
   app.use("/auth", authRouter({ config, db, users, passwords, resets, mailer }));
-  app.use("/users", usersRouter({ users, auth }));
+  app.use("/users", usersRouter({ db, users, auth }));
 
   app.use(notFound);
   app.use(errorHandler);
