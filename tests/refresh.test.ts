@@ -1,3 +1,4 @@
+import jwt from "jsonwebtoken";
 import request from "supertest";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { PASSWORD, createTestApp } from "./helpers.js";
@@ -24,6 +25,45 @@ describe("refresh tokens", () => {
     const { app } = createTestApp();
     const res = await request(app).post("/auth/refresh").send({ refreshToken: "not-a-jwt" });
     expect(res.status).toBe(401);
+  });
+
+  describe("forged or invalid refresh tokens are rejected", () => {
+    const claims = { sub: "1", type: "refresh" };
+
+    async function exchange(ctx: ReturnType<typeof createTestApp>, refreshToken: string) {
+      await request(ctx.app).post("/auth/register").send({ email: "ada@example.com", password: PASSWORD });
+      return request(ctx.app).post("/auth/refresh").send({ refreshToken });
+    }
+
+    it("unsigned token (alg none)", async () => {
+      const ctx = createTestApp();
+      const forged = jwt.sign(claims, "", { algorithm: "none" });
+      expect((await exchange(ctx, forged)).status).toBe(401);
+    });
+
+    it("token signed with the wrong secret", async () => {
+      const ctx = createTestApp();
+      const forged = jwt.sign(claims, "an-attackers-guess-an-attackers-guess", { expiresIn: "30d" });
+      expect((await exchange(ctx, forged)).status).toBe(401);
+    });
+
+    it("expired refresh token", async () => {
+      const ctx = createTestApp();
+      const expired = jwt.sign(claims, ctx.config.refreshSecret, { expiresIn: -10 });
+      expect((await exchange(ctx, expired)).status).toBe(401);
+    });
+
+    it("correctly signed token that is not a refresh token", async () => {
+      const ctx = createTestApp();
+      const wrongType = jwt.sign({ sub: "1", type: "access" }, ctx.config.refreshSecret, { expiresIn: "30d" });
+      expect((await exchange(ctx, wrongType)).status).toBe(401);
+    });
+
+    it("a real access token presented as a refresh token", async () => {
+      const ctx = createTestApp();
+      const login = await registerAndLogin(ctx);
+      expect((await exchange(ctx, login.body.accessToken)).status).toBe(401);
+    });
   });
 
   it("rate limits /auth/refresh", async () => {

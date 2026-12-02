@@ -37,10 +37,17 @@ export function signRefreshToken(userId: number, config: Pick<Config, "refreshSe
   return token;
 }
 
-/** Returns the user id from a refresh token, or null if it isn't one. */
-export function userIdFromRefreshToken(token: string): number | null {
-  const payload = jwt.decode(token);
-  if (!payload || typeof payload === "string" || payload.type !== "refresh") return null;
+/** Returns the user id from a valid refresh token, or null if it is forged, expired or not a refresh token. */
+export function userIdFromRefreshToken(token: string, config: Pick<Config, "refreshSecret">): number | null {
+  let payload: string | jwt.JwtPayload;
+  try {
+    // verify() checks the signature and expiry; decode() would trust whatever the caller sends.
+    // Pin the algorithm so a token can't pick its own (e.g. "none").
+    payload = jwt.verify(token, config.refreshSecret, { algorithms: ["HS256"] });
+  } catch {
+    return null;
+  }
+  if (typeof payload === "string" || payload.type !== "refresh") return null;
   const userId = Number(payload.sub);
   return Number.isInteger(userId) && userId > 0 ? userId : null;
 }

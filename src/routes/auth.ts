@@ -88,7 +88,7 @@ export function authRouter(deps: AuthRouterDeps): Router {
 
   router.post("/refresh", limiter, (req, res) => {
     const { refreshToken } = refreshBody.parse(req.body);
-    const userId = userIdFromRefreshToken(refreshToken);
+    const userId = userIdFromRefreshToken(refreshToken, config);
     if (userId === null) throw new HttpError(401, "Invalid refresh token");
     res.json({
       accessToken: signAccessToken(userId, config),
